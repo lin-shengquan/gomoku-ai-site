@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋 - AI对战</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+            transition: background 0.3s ease;
+        }
+
+        /* ========== 木纹主题背景 ========== */
+        body.skin-wood {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        /* ========== 水墨主题背景 ========== */
+        body.skin-ink {
+            background: linear-gradient(135deg, #2c3e50 0%, #4a6785 100%);
+        }
+
+        /* ========== 纯色主题背景 ========== */
+        body.skin-solid {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        }
+
+        .game-container {
+            background: #fff;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 90vw;
+            width: 600px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding: 12px 16px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+
+        .current-player {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .player-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        .player-indicator.black {
+            background: linear-gradient(145deg, #2c2c2c, #1a1a1a);
+        }
+
+        .player-indicator.white {
+            background: linear-gradient(145deg, #ffffff, #e0e0e0);
+            border: 2px solid #ddd;
+        }
+
+        .player-indicator.ai-thinking {
+            animation: thinking 1s ease-in-out infinite;
+        }
+
+        @keyframes thinking {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.95); }
+        }
+
+        .turn-text {
+            font-size: 16px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        /* ========== 皮肤切换按钮组 ========== */
+        .skin-controls {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+            justify-content: center;
+        }
+
+        .skin-btn {
+            width: 40px;
+            height: 40px;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .skin-btn.active {
+            border-color: #667eea;
+            transform: scale(1.1);
+        }
+
+        .skin-btn:hover {
+            transform: scale(1.05);
+        }
+
+        /* 木纹皮肤按钮 */
+        .skin-btn.wood {
+            background: linear-gradient(145deg, #dcb35c, #c9a04b);
+        }
+
+        /* 水墨皮肤按钮 */
+        .skin-btn.ink {
+            background: linear-gradient(145deg, #4a5568, #2d3748);
+        }
+
+        /* 纯色皮肤按钮 */
+        .skin-btn.solid {
+            background: linear-gradient(145deg, #4fd1c5, #38b2ac);
+        }
+
+        /* ========== 棋盘容器 - 默认木纹风格 ========== */
+        .board-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+            background: linear-gradient(145deg, #dcb35c, #c9a04b);
+            border-radius: 12px;
+            padding: 4%;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        #board {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-columns: repeat(15, 1fr);
+            grid-template-rows: repeat(15, 1fr);
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .cell::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 1px;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 0;
+        }
+
+        .cell::after {
+            content: '';
+            position: absolute;
+            width: 1px;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 0;
+        }
+
+        .cell.star::before {
+            content: '';
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 50%;
+            z-index: 1;
+        }
+
+        /* ========== 棋子样式 - 默认木纹风格 ========== */
+        .piece {
+            position: relative;
+            width: 85%;
+            height: 85%;
+            border-radius: 50%;
+            z-index: 2;
+            transition: transform 0.15s ease;
+            cursor: default;
+        }
+
+        .piece.black {
+            background: radial-gradient(circle at 30% 30%, #4a4a4a, #1a1a1a);
+            box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.4), inset -2px -2px 4px rgba(255, 255, 255, 0.1);
+        }
+
+        .piece.white {
+            background: radial-gradient(circle at 30% 30%, #ffffff, #d0d0d0);
+            box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.3), inset -2px -2px 4px rgba(0, 0, 0, 0.1);
+            border: 1px solid #ccc;
+        }
+
+        .piece.last-move::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30%;
+            height: 30%;
+            border-radius: 50%;
+            background: rgba(255, 0, 0, 0.7);
+        }
+
+        .piece.win {
+            animation: pulse 0.6s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        /* ========== 水墨风格样式 ========== */
+        .skin-ink .game-container {
+            background: #2d3748;
+        }
+
+        .skin-ink h1 {
+            color: #f7fafc;
+        }
+
+        .skin-ink .status-bar {
+            background: #4a5568;
+        }
+
+        .skin-ink .turn-text {
+            color: #e2e8f0;
+        }
+
+        .skin-ink .player-indicator.black {
+            background: radial-gradient(circle at 30% 30%, #4a5568, #1a202c);
+            border: 1px solid #718096;
+        }
+
+        .skin-ink .player-indicator.white {
+            background: radial-gradient(circle at 30% 30%, #e2e8f0, #a0aec0);
+            border: 1px solid #e2e8f0;
+        }
+
+        .skin-ink .btn-secondary {
+            background: #4a5568;
+            color: #e2e8f0;
+        }
+
+        .skin-ink .btn-secondary:hover {
+            background: #5a6678;
+        }
+
+        .skin-ink .board-container {
+            background: linear-gradient(145deg, #1a202c, #2d3748);
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .skin-ink .cell::before,
+        .skin-ink .cell::after {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .skin-ink .cell.star::before {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .skin-ink .piece.black {
+            background: radial-gradient(circle at 30% 30%, #718096, #2d3748);
+            box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.5), inset -2px -2px 4px rgba(255, 255, 255, 0.1);
+            border: 1px solid #4a5568;
+        }
+
+        .skin-ink .piece.white {
+            background: radial-gradient(circle at 30% 30%, #f7fafc, #cbd5e0);
+            box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.3), inset -2px -2px 4px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+        }
+
+        .skin-ink .piece.last-move::after {
+            background: rgba(255, 180, 0, 0.8);
+        }
+
+        /* ========== 纯色风格样式 ========== */
+        .skin-solid .game-container {
+            background: #2d3748;
+        }
+
+        .skin-solid h1 {
+            color: #f7fafc;
+        }
+
+        .skin-solid .status-bar {
+            background: #4a5568;
+        }
+
+        .skin-solid .turn-text {
+            color: #e2e8f0;
+        }
+
+        .skin-solid .player-indicator.black {
+            background: linear-gradient(145deg, #1a202c, #171923);
+            border: 2px solid #4fd1c5;
+        }
+
+        .skin-solid .player-indicator.white {
+            background: linear-gradient(145deg, #ffffff, #e2e8f0);
+            border: 2px solid #f6ad55;
+        }
+
+        .skin-solid .btn-secondary {
+            background: #4fd1c5;
+            color: #1a202c;
+        }
+
+        .skin-solid .btn-secondary:hover {
+            background: #38b2ac;
+        }
+
+        .skin-solid .board-container {
+            background: linear-gradient(145deg, #4fd1c5, #38b2ac);
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .skin-solid .cell::before,
+        .skin-solid .cell::after {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .skin-solid .cell.star::before {
+            background: rgba(255, 255, 255, 0.7);
+        }
+
+        .skin-solid .piece.black {
+            background: radial-gradient(circle at 30% 30%, #2d3748, #1a202c);
+            box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.4), inset -2px -2px 4px rgba(255, 255, 255, 0.05);
+            border: 2px solid #2d3748;
+        }
+
+        .skin-solid .piece.white {
+            background: radial-gradient(circle at 30% 30%, #fefefe, #e2e8f0);
+            box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.3), inset -2px -2px 4px rgba(0, 0, 0, 0.05);
+            border: 2px solid #f6ad55;
+        }
+
+        .skin-solid .piece.last-move::after {
+            background: rgba(239, 68, 68, 0.8);
+        }
+
+        .mute-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            transition: all 0.2s ease;
+        }
+
+        .mute-btn:hover {
+            background: rgba(255, 255, 255, 1);
+            transform: scale(1.1);
+        }
+
+        .skin-ink .mute-btn {
+            background: rgba(255, 255, 255, 0.2);
+            color: #f7fafc;
+        }
+
+        .skin-ink .mute-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .skin-solid .mute-btn {
+            background: rgba(0, 0, 0, 0.2);
+            color: #1a202c;
+        }
+
+        .skin-solid .mute-btn:hover {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .modal-overlay.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 16px;
+            padding: 30px 40px;
+            text-align: center;
+            transform: scale(0.8);
+            transition: transform 0.3s ease;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .skin-ink .modal,
+        .skin-solid .modal {
+            background: #2d3748;
+        }
+
+        .skin-ink .modal h2,
+        .skin-solid .modal h2 {
+            color: #f7fafc;
+        }
+
+        .skin-ink .modal p,
+        .skin-solid .modal p {
+            color: #e2e8f0;
+        }
+
+        .modal-overlay.show .modal {
+            transform: scale(1);
+        }
+
+        .modal h2 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        .modal p {
+            color: #666;
+            margin-bottom: 25px;
+            font-size: 16px;
+        }
+
+        .modal .btn {
+            min-width: 120px;
+        }
+
+        @media (max-width: 480px) {
+            h1 {
+                font-size: 22px;
+            }
+
+            .status-bar {
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .controls {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .btn {
+                padding: 8px 16px;
+                font-size: 13px;
+            }
+
+            .board-container {
+                padding: 5%;
+            }
+
+            .skin-controls {
+                gap: 6px;
+            }
+
+            .skin-btn {
+                width: 35px;
+                height: 35px;
+            }
+        }
+    </style>
+</head>
+<body class="skin-wood">
+    <div class="game-container">
+        <h1>五子棋 - AI对战</h1>
+        
+        <!-- 皮肤切换按钮 -->
+        <div class="skin-controls">
+            <button class="skin-btn wood active" id="skinWood" title="木纹风格"></button>
+            <button class="skin-btn ink" id="skinInk" title="水墨风格"></button>
+            <button class="skin-btn solid" id="skinSolid" title="纯色风格"></button>
+        </div>
+        
+        <div class="status-bar">
+            <div class="current-player">
+                <div class="player-indicator black" id="playerIndicator"></div>
+                <span class="turn-text" id="turnText">玩家回合</span>
+            </div>
+            <div class="controls">
+                <button class="btn btn-primary" id="resetBtn">重新开始</button>
+            </div>
+        </div>
+
+        <div class="board-container">
+            <button class="mute-btn" id="muteBtn" title="静音">🔊</button>
+            <div id="board"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="winModal">
+        <div class="modal">
+            <h2 id="winTitle">🎉 游戏结束</h2>
+            <p id="winMessage"></p>
+            <button class="btn btn-primary" id="newGameBtn">再来一局</button>
+        </div>
+    </div>
+
+    <audio id="placeSound" preload="auto">
+        <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdH2Onpmchol2b2V/oX2Dgn5xdXN0dHNycXBvbm1sa2ppaGloZ2ZlZGNiYWBfXl1cW1pZWFdWVVRTUlFQT05NTEtKSUlIR0VFRERDQkFAPz09PDw7Ojk4NzY1NDMyMTAvLi0sKyopKCcmJSQjICUhIyEhISEh4aGhoaHh4eHh4eGhoaHhISEhISEjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2Nj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj9DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0N/f39/f39/f39/f39/f39/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgH9/f39/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB/f39/f39/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB8=" type="audio/wav">
+    
+
+    <script>
+        // ==================== 游戏常量 ====================
+        const BOARD_SIZE = 15;      // 棋盘大小
+        const WIN_COUNT = 5;        // 获胜所需连子数
+        const PLAYER = 1;           // 玩家（黑棋）
+        const AI = 2;               // AI（白棋）
+
+        // ==================== 皮肤类型 ====================
+        const SKINS = {
+            WOOD: 'skin-wood',
+            INK: 'skin-ink',
+            SOLID: 'skin-solid'
+        };
+
+        // ==================== 游戏状态 ====================
+        let board = [];             // 棋盘状态 0-空, 1-黑(玩家), 2-白(AI)
+        let gameOver = false;       // 游戏是否结束
+        let isAIThinking = false;   // AI是否正在思考
+        let lastMove = null;        // 最后一步位置
+        let winLine = [];           // 胜利连线
+        let currentSkin = SKINS.WOOD; // 当前皮肤
+
+        // ==================== DOM元素 ====================
+        const boardElement = document.getElementById('board');
+        const playerIndicator = document.getElementById('playerIndicator');
+        const turnText = document.getElementById('turnText');
+        const resetBtn = document.getElementById('resetBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const winModal = document.getElementById('winModal');
+        const winTitle = document.getElementById('winTitle');
+        const winMessage = document.getElementById('winMessage');
+        const newGameBtn = document.getElementById('newGameBtn');
+        const placeSound = document.getElementById('placeSound');
+        
+        // 皮肤切换按钮
+        const skinWoodBtn = document.getElementById('skinWood');
+        const skinInkBtn = document.getElementById('skinInk');
+        const skinSolidBtn = document.getElementById('skinSolid');
+
+        // ==================== 音效开关 ====================
+        let soundEnabled = true;
+
+        // ==================== 星位坐标 (15x15棋盘) ====================
+        const starPoints = [
+            [3, 3], [3, 7], [3, 11],
+            [7, 3], [7, 7], [7, 11],
+            [11, 3], [11, 7], [11, 11]
+        ];
+
+        // ==================== 初始化棋盘 ====================
+        function initBoard() {
+            // 创建空棋盘数组
+            board = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(0));
+            boardElement.innerHTML = '';
+            
+            // 生成棋盘格子
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    
+                    // 添加星位标记
+                    if (starPoints.some(([r, c]) => r === row && c === col)) {
+                        cell.classList.add('star');
+                    }
+                    
+                    // 添加点击事件
+                    cell.addEventListener('click', handleCellClick);
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        // ==================== 处理玩家点击落子 ====================
+        function handleCellClick(e) {
+            // 如果游戏结束或AI正在思考，不响应点击
+            if (gameOver || isAIThinking) return;
+            
+            const row = parseInt(e.target.dataset.row);
+            const col = parseInt(e.target.dataset.col);
+            
+            // 如果位置已有棋子，不响应
+            if (board[row][col] !== 0) return;
+            
+            // 玩家落子
+            makeMove(row, col, PLAYER);
+        }
+
+        // ==================== 落子逻辑 ====================
+        function makeMove(row, col, player) {
+            // 更新棋盘状态
+            board[row][col] = player;
+            
+            // 播放音效
+            if (soundEnabled) {
+                placeSound.currentTime = 0;
+                placeSound.play().catch(() => {});
+            }
+            
+            // 渲染棋子
+            renderPiece(row, col);
+            
+            // 检查胜利
+            if (checkWin(row, col)) {
+                gameOver = true;
+                highlightWinLine();
+                const winner = player === PLAYER ? '玩家' : 'AI';
+                showWinModal(winner);
+                return;
+            }
+            
+            // 检查是否平局（棋盘满了）
+            if (isBoardFull()) {
+                gameOver = true;
+                showWinModal('平局');
+                return;
+            }
+            
+            // 如果是玩家落子，AI开始思考
+            if (player === PLAYER && !gameOver) {
+                aiMove();
+            }
+        }
+
+        // ==================== 渲染棋子 ====================
+        function renderPiece(row, col) {
+            const cell = boardElement.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+            if (!cell) return;
+            
+            // 移除之前的最后一步标记
+            if (lastMove) {
+                const lastCell = boardElement.querySelector(`[data-row="${lastMove.row}"][data-col="${lastMove.col}"] .piece`);
+                if (lastCell) lastCell.classList.remove('last-move');
+            }
+            
+            // 创建棋子元素
+            let piece = cell.querySelector('.piece');
+            if (!piece) {
+                piece = document.createElement('div');
+                piece.className = 'piece';
+                cell.appendChild(piece);
+            }
+            
+            // 设置棋子颜色（黑/白）
+            if (board[row][col] === PLAYER) {
+                piece.className = 'piece black';
+            } else {
+                piece.className = 'piece white';
+            }
+            
+            // 标记最后一步
+            piece.classList.add('last-move');
+            lastMove = { row, col };
+        }
+
+        // ==================== 检查胜利 ====================
+        function checkWin(row, col) {
+            const player = board[row][col];
+            // 四个方向：水平、垂直、对角线\、对角线/
+            const directions = [
+                [0, 1],   // 水平
+                [1, 0],   // 垂直
+                [1, 1],   // 对角线 \
+                [1, -1]   // 对角线 /
+            ];
+            
+            // 检查每个方向
+            for (const [dr, dc] of directions) {
+                const line = [{ row, col }];
+                
+                // 正向检查
+                for (let i = 1; i < WIN_COUNT; i++) {
+                    const newRow = row + dr * i;
+                    const newCol = col + dc * i;
+                    if (isValidPos(newRow, newCol) && board[newRow][newCol] === player) {
+                        line.push({ row: newRow, col: newCol });
+                    } else {
+                        break;
+                    }
+                }
+                
+                // 反向检查
+                for (let i = 1; i < WIN_COUNT; i++) {
+                    const newRow = row - dr * i;
+                    const newCol = col - dc * i;
+                    if (isValidPos(newRow, newCol) && board[newRow][newCol] === player) {
+                        line.push({ row: newRow, col: newCol });
+                    } else {
+                        break;
+                    }
+                }
+                
+                // 如果连子数达到5个，记录胜利连线并返回true
+                if (line.length >= WIN_COUNT) {
+                    winLine = line;
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+
+        // ==================== 检查坐标是否有效 ====================
+        function isValidPos(row, col) {
+            return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+        }
+
+        // ==================== 检查棋盘是否已满 ====================
+        function isBoardFull() {
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === 0) return false;
+                }
+            }
+            return true;
+        }
+
+        // ==================== 高亮胜利连线 ====================
+        function highlightWinLine() {
+            for (const pos of winLine) {
+                const cell = boardElement.querySelector(`[data-row="${pos.row}"][data-col="${pos.col}"] .piece`);
+                if (cell) cell.classList.add('win');
+            }
+        }
+
+        // ==================== 更新状态显示 ====================
+        function updateStatus(isAI = false, thinking = false) {
+            if (isAI) {
+                playerIndicator.className = 'player-indicator white' + (thinking ? ' ai-thinking' : '');
+                turnText.textContent = thinking ? 'AI思考中...' : 'AI回合';
+            } else {
+                playerIndicator.className = 'player-indicator black';
+                turnText.textContent = '玩家回合';
+            }
+        }
+
+        // ==================== 显示胜利弹窗 ====================
+        function showWinModal(winner) {
+            if (winner === '平局') {
+                winTitle.textContent = '🤝 平局';
+                winMessage.textContent = '棋盘已满，无人获胜！';
+            } else {
+                winTitle.textContent = '🎉 ' + (winner === '玩家' ? '恭喜获胜' : 'AI获胜');
+                winMessage.textContent = winner + (winner === '玩家' ? '战胜了AI！' : '战胜了玩家！');
+            }
+            winModal.classList.add('show');
+        }
+
+        // ==================== 隐藏胜利弹窗 ====================
+        function hideWinModal() {
+            winModal.classList.remove('show');
+        }
+
+        // ==================== 重置游戏 ====================
+        function resetGame() {
+            gameOver = false;
+            isAIThinking = false;
+            lastMove = null;
+            winLine = [];
+            hideWinModal();
+            initBoard();
+            updateStatus(false);
+        }
+
+        // ==================== 切换音效 ====================
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            muteBtn.textContent = soundEnabled ? '🔊' : '🔇';
+        }
+
+        // ==================== 切换皮肤 ====================
+        function switchSkin(skin) {
+            // 移除所有皮肤类
+            document.body.classList.remove(SKINS.WOOD, SKINS.INK, SKINS.SOLID);
+            // 添加新皮肤类
+            document.body.classList.add(skin);
+            // 更新当前皮肤
+            currentSkin = skin;
+            
+            // 更新按钮激活状态
+            skinWoodBtn.classList.remove('active');
+            skinInkBtn.classList.remove('active');
+            skinSolidBtn.classList.remove('active');
+            
+            switch (skin) {
+                case SKINS.WOOD:
+                    skinWoodBtn.classList.add('active');
+                    break;
+                case SKINS.INK:
+                    skinInkBtn.classList.add('active');
+                    break;
+                case SKINS.SOLID:
+                    skinSolidBtn.classList.add('active');
+                    break;
+            }
+        }
+
+        // ==================== AI落子逻辑（新手难度）====================
+        function aiMove() {
+            // 设置AI思考状态
+            isAIThinking = true;
+            updateStatus(true, true);
+            
+            // 延迟AI响应，模拟思考过程
+            setTimeout(() => {
+                if (gameOver) {
+                    isAIThinking = false;
+                    return;
+                }
+                
+                // 获取AI落子位置
+                const move = getAIMove();
+                
+                if (move) {
+                    makeMove(move.row, move.col, AI);
+                }
+                
+                // 恢复状态
+                isAIThinking = false;
+                if (!gameOver) {
+                    updateStatus(false);
+                }
+            }, 800); // 800ms思考时间
+        }
+
+        // ==================== 获取AI落子位置（新手难度）====================
+        function getAIMove() {
+            // 获取所有空位
+            const emptyPositions = [];
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === 0) {
+                        emptyPositions.push({ row, col });
+                    }
+                }
+            }
+            
+            // 如果没有空位，返回null
+            if (emptyPositions.length === 0) return null;
+            
+            // ===== 阶段1：优先防守 - 阻止玩家四连 =====
+            const blockMove = findBlockingMove(PLAYER, 4);
+            if (blockMove) return blockMove;
+            
+            // ===== 阶段2：尝试进攻 - 完成自己的四连 =====
+            const winMove = findBlockingMove(AI, 4);
+            if (winMove) return winMove;
+            
+            // ===== 阶段3：防守 - 阻止玩家三连 =====
+            const blockThree = findBlockingMove(PLAYER, 3);
+            if (blockThree) return blockThree;
+            
+            // ===== 阶段4：进攻 - 尝试三连 =====
+            const makeThree = findBlockingMove(AI, 3);
+            if (makeThree) return makeThree;
+            
+            // ===== 阶段5：防守 - 阻止玩家二连 =====
+            const blockTwo = findBlockingMove(PLAYER, 2);
+            if (blockTwo) return blockTwo;
+            
+            // ===== 阶段6：进攻 - 尝试二连 =====
+            const makeTwo = findBlockingMove(AI, 2);
+            if (makeTwo) return makeTwo;
+            
+            // ===== 阶段7：在已有棋子附近落子 =====
+            const nearMove = getPositionNearPieces(emptyPositions);
+            if (nearMove) return nearMove;
+            
+            // ===== 阶段8：随机落子（优先中心和星位）=====
+            return getRandomMove(emptyPositions);
+        }
+
+        // ==================== 查找阻止/进攻落子位置 ====================
+        function findBlockingMove(player, count) {
+            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+            
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] !== 0) continue;
+                    
+                    // 检查该位置是否能形成或阻止count连
+                    for (const [dr, dc] of directions) {
+                        let lineCount = 0;
+                        
+                        // 正向检查
+                        for (let i = 1; i < WIN_COUNT; i++) {
+                            const newRow = row + dr * i;
+                            const newCol = col + dc * i;
+                            if (isValidPos(newRow, newCol) && board[newRow][newCol] === player) {
+                                lineCount++;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        // 反向检查
+                        for (let i = 1; i < WIN_COUNT; i++) {
+                            const newRow = row - dr * i;
+                            const newCol = col - dc * i;
+                            if (isValidPos(newRow, newCol) && board[newRow][newCol] === player) {
+                                lineCount++;
+                            } else {
+                                break;
+                            }
+                        }
+                        
+                        // 如果连子数达到count，返回该位置
+                        if (lineCount >= count) {
+                            return { row, col };
+                        }
+                    }
+                }
+            }
+            
+            return null;
+        }
+
+        // ==================== 获取已有棋子附近的位置 ====================
+        function getPositionNearPieces(emptyPositions) {
+            const nearPositions = [];
+            
+            for (const pos of emptyPositions) {
+                // 检查周围是否有棋子
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (dr === 0 && dc === 0) continue;
+                        const checkRow = pos.row + dr;
+                        const checkCol = pos.col + dc;
+                        if (isValidPos(checkRow, checkCol) && board[checkRow][checkCol] !== 0) {
+                            nearPositions.push(pos);
+                            break;
+                        }
+                    }
+                    if (nearPositions.length > 0) break;
+                }
+            }
+            
+            if (nearPositions.length > 0) {
+                return nearPositions[Math.floor(Math.random() * nearPositions.length)];
+            }
+            
+            return null;
+        }
+
+        // ==================== 获取随机落子位置（优先中心和星位）====================
+        function getRandomMove(emptyPositions) {
+            // 优先选择中心位置
+            const centerPos = { row: Math.floor(BOARD_SIZE / 2), col: Math.floor(BOARD_SIZE / 2) };
+            if (board[centerPos.row][centerPos.col] === 0) {
+                return centerPos;
+            }
+            
+            // 其次选择星位
+            for (const [r, c] of starPoints) {
+                if (board[r][c] === 0) {
+                    return { row: r, col: c };
+                }
+            }
+            
+            // 最后随机选择
+            return emptyPositions[Math.floor(Math.random() * emptyPositions.length)];
+        }
+
+        // ==================== 事件绑定 ====================
+        resetBtn.addEventListener('click', resetGame);
+        newGameBtn.addEventListener('click', resetGame);
+        muteBtn.addEventListener('click', toggleSound);
+        
+        // 皮肤切换事件
+        skinWoodBtn.addEventListener('click', () => switchSkin(SKINS.WOOD));
+        skinInkBtn.addEventListener('click', () => switchSkin(SKINS.INK));
+        skinSolidBtn.addEventListener('click', () => switchSkin(SKINS.SOLID));
+
+        // ==================== 初始化游戏 ====================
+        initBoard();
+        updateStatus(false);
+    </script>
+</body>
+</html>
